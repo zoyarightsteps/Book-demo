@@ -1,0 +1,62 @@
+import http from 'k6/http';
+import { check } from 'k6';
+import { Trend } from 'k6/metrics';
+
+const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000';
+
+const listTrend = new Trend('list_duration', true);
+const detailTrend = new Trend('detail_duration', true);
+const pageTrend = new Trend('page_duration', true);
+
+export const options = {
+  scenarios: {
+    ramping: {
+      executor: 'ramping-vus',
+      startVUs: 0,
+      stages: [
+        { duration: '30s', target: 50 },
+        { duration: '1m', target: 50 },
+        { duration: '30s', target: 150 },
+        { duration: '1m', target: 150 },
+        { duration: '30s', target: 300 },
+        { duration: '1m', target: 300 },
+        { duration: '30s', target: 0 },
+      ],
+    },
+  },
+  thresholds: {
+    http_req_failed: ['rate<0.01'],
+    http_req_duration: ['p(95)<500'],
+  },
+};
+
+export const setup = () => {
+  const res = http.get(`${BASE_URL}/api/books?page=1&limit=1000`);
+  const items = res.json('data.items');
+  return { catalog: items.map((book) => ({ id: book.id, totalPages: book.totalPages })) };
+};
+
+export default (data) => {
+  const { catalog } = data;
+  const book = catalog[Math.floor(Math.random() * catalog.length)];
+  const roll = Math.random();
+
+  if (roll < 0.1) {
+    const res = http.get(`${BASE_URL}/api/books?page=${Math.floor(Math.random() * 20) + 1}&limit=20`);
+    listTrend.add(res.timings.duration);
+    check(res, { 'list status 200': (r) => r.status === 200 });
+    return;
+  }
+
+  if (roll < 0.3) {
+    const res = http.get(`${BASE_URL}/api/books/${book.id}`);
+    detailTrend.add(res.timings.duration);
+    check(res, { 'detail status 200': (r) => r.status === 200 });
+    return;
+  }
+
+  const pageNumber = Math.floor(Math.random() * book.totalPages) + 1;
+  const res = http.get(`${BASE_URL}/api/books/${book.id}/pages/${pageNumber}`);
+  pageTrend.add(res.timings.duration);
+  check(res, { 'page status 200': (r) => r.status === 200 });
+};

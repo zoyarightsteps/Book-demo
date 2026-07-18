@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+}
+
+model Book {
+  id          String   @id @default(cuid())
+  title       String
+  author      String
+  coverUrl    String
+  appendix    String
+  totalPages  Int
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pages Page[]
+
+  @@index([isActive])
+}
+
+model Page {
+  id         Int      @id @default(autoincrement())
+  bookId     String
+  pageNumber Int
+  content    String
+  createdAt  DateTime @default(now())
+
+  book Book @relation(fields: [bookId], references: [id])
+
+  @@unique([bookId, pageNumber])
+}
