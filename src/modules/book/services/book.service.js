@@ -1,27 +1,51 @@
 
 
-import { getReadDB } from '../../../config/databases.js';
+import { getReadDB, getWriteDB } from '../../../config/databases.js';
 import { CacheManager } from '../../../config/redis.js';
 
 const cache = new CacheManager();
 
-const getBooksService = async (page, limit) => {
+const assertSequentialPageNumbers = (pages) => {
+  const sorted = pages.map((page) => page.pageNumber).sort((a, b) => a - b);
+  const isSequential = sorted.every((pageNumber, index) => pageNumber === index + 1);
+  if (!isSequential) {
+    const error = new Error(
+      'pages must have sequential pageNumber values starting at 1, with no gaps or duplicates',
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+};
+
+const getBooksService = async (cursor, limit) => {
+  const cacheKey = `books:list:${cursor || 'start'}:${limit}`;
+  const cached = await cache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const db = getReadDB();
   const filter = { isActive: true };
-  const skip = (page - 1) * limit;
+  const where = cursor ? { ...filter, id: { gt: cursor } } : filter;
 
   const [total, items] = await Promise.all([
     db.book.count({ where: filter }),
     db.book.findMany({
-      where: filter,
+      where,
       select: { id: true, title: true, author: true, coverUrl: true, totalPages: true },
-      skip,
+      orderBy: { id: 'asc' },
       take: limit,
     }),
   ]);
 
-  const hasNextPage = (page - 1) * limit + items.length < total;
-  return { items, pagination: { total, page, limit, hasNextPage } };
+  const nextCursor = items.length === limit ? items[items.length - 1].id : null;
+  const result = {
+    items,
+    pagination: { total, limit, hasNextPage: Boolean(nextCursor), nextCursor },
+  };
+
+  await cache.set(cacheKey, result, 60);
+  return result;
 };
 
 const getBookByIdService = async (id) => {
@@ -77,4 +101,35 @@ const getBookPageService = async (bookId, pageNumber) => {
   return page;
 };
 
-export { getBooksService, getBookByIdService, getBookPageService };
+const createBookService = async ({ title, author, coverUrl, appendix, pages }) => {
+  assertSequentialPageNumbers(pages);
+
+  const db = getWriteDB();
+  const book = await db.$transaction(async (tx) => {
+    const created = await tx.book.create({
+      data: { title, author, coverUrl, appendix, totalPages: pages.length },
+      select: {
+        id: true,
+        title: true,
+        author: true,
+        coverUrl: true,
+        appendix: true,
+        totalPages: true,
+      },
+    });
+
+    await tx.page.createMany({
+      data: pages.map((page) => ({
+        bookId: created.id,
+        pageNumber: page.pageNumber,
+        content: page.content,
+      })),
+    });
+
+    return created;
+  });
+
+  return book;
+};
+
+export { getBooksService, getBookByIdService, getBookPageService, createBookService };

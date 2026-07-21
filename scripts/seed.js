@@ -7,7 +7,7 @@ import { getWriteDB } from '../src/config/databases.js';
 const TOTAL_BOOKS = 1000;
 const TOTAL_USERS = 100;
 const BOOK_BATCH_SIZE = 200;
-const PAGE_PARAMS_PER_ROW = 3;
+const PAGE_PARAMS_PER_ROW = 4;
 const MAX_RETRIES = 5;
 const RETRY_DELAY_MS = 2000;
 
@@ -67,7 +67,7 @@ const buildPagesForBook = (bookId, totalPages) => {
   const pages = [];
   for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
     const wordCount = faker.number.int({ min: 200, max: 300 });
-    pages.push([bookId, pageNumber, faker.lorem.words(wordCount)]);
+    pages.push([randomUUID(), bookId, pageNumber, faker.lorem.words(wordCount)]);
   }
   return pages;
 };
@@ -80,12 +80,12 @@ const insertPagesRaw = async (rows) => {
     const params = [];
     let paramIndex = 1;
     for (const row of chunk) {
-      values.push(`($${paramIndex++}, $${paramIndex++}, $${paramIndex++})`);
+      values.push(`($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`);
       params.push(...row);
     }
     await withRetry(() =>
       pool.query(
-        `INSERT INTO "Page" ("bookId", "pageNumber", "content") VALUES ${values.join(',')}`,
+        `INSERT INTO "Page" ("id", "bookId", "pageNumber", "content") VALUES ${values.join(',')}`,
         params,
       ),
     );

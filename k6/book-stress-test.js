@@ -31,9 +31,18 @@ export const options = {
 };
 
 export const setup = () => {
-  const res = http.get(`${BASE_URL}/api/books?page=1&limit=1000`);
-  const items = res.json('data.items');
-  return { catalog: items.map((book) => ({ id: book.id, totalPages: book.totalPages })) };
+  const catalog = [];
+  let cursor;
+  do {
+    const url = cursor
+      ? `${BASE_URL}/api/books?limit=100&cursor=${cursor}`
+      : `${BASE_URL}/api/books?limit=100`;
+    const res = http.get(url);
+    const data = res.json('data');
+    catalog.push(...data.items.map((book) => ({ id: book.id, totalPages: book.totalPages })));
+    cursor = data.pagination.nextCursor;
+  } while (cursor);
+  return { catalog };
 };
 
 export default (data) => {
@@ -42,7 +51,8 @@ export default (data) => {
   const roll = Math.random();
 
   if (roll < 0.1) {
-    const res = http.get(`${BASE_URL}/api/books?page=${Math.floor(Math.random() * 20) + 1}&limit=20`);
+    const randomCursor = catalog[Math.floor(Math.random() * catalog.length)].id;
+    const res = http.get(`${BASE_URL}/api/books?limit=20&cursor=${randomCursor}`);
     listTrend.add(res.timings.duration);
     check(res, { 'list status 200': (r) => r.status === 200 });
     return;

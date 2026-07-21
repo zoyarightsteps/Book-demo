@@ -1,5 +1,6 @@
 import { createClient } from 'redis';
 import 'dotenv/config';
+import { logger } from '../utils/logger.js';
 
 let redisClient;
 
@@ -7,7 +8,7 @@ const getRedisClient = () => {
   if (!redisClient) {
     redisClient = createClient({ url: process.env.REDIS_URL });
     redisClient.on('error', (err) => {
-      console.error('Redis error:', err.message);
+      logger.error('Redis client error', { error: err.message });
     });
     redisClient.connect();
   }
@@ -21,6 +22,7 @@ class CacheManager {
       const value = await client.get(key);
       return value ? JSON.parse(value) : null;
     } catch (error) {
+      logger.error('Redis get failed', { key, error: error.message });
       return null;
     }
   }
@@ -30,7 +32,7 @@ class CacheManager {
       const client = getRedisClient();
       await client.set(key, JSON.stringify(data), { EX: ttlSeconds });
     } catch (error) {
-      return;
+      logger.error('Redis set failed', { key, error: error.message });
     }
   }
 
@@ -39,7 +41,7 @@ class CacheManager {
       const client = getRedisClient();
       await client.del(key);
     } catch (error) {
-      return;
+      logger.error('Redis del failed', { key, error: error.message });
     }
   }
 
@@ -48,6 +50,7 @@ class CacheManager {
       const client = getRedisClient();
       return (await client.exists(key)) === 1;
     } catch (error) {
+      logger.error('Redis exists failed', { key, error: error.message });
       return false;
     }
   }

@@ -8,26 +8,28 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   name      String
-  email     String   @unique
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  email     String    @unique
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([isActive])
 }
 
 model Book {
-  id          String   @id @default(cuid())
-  title       String
-  author      String
-  coverUrl    String
-  appendix    String
-  totalPages  Int
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String    @id @default(cuid())
+  title      String    @db.VarChar(500)
+  author     String    @db.VarChar(300)
+  coverUrl   String    @db.VarChar(2048)
+  appendix   String
+  totalPages Int
+  isActive   Boolean   @default(true)
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   pages Page[]
 
@@ -35,13 +37,13 @@ model Book {
 }
 
 model Page {
-  id         Int      @id @default(autoincrement())
+  id         String   @id @default(cuid())
   bookId     String
   pageNumber Int
   content    String
   createdAt  DateTime @default(now())
 
-  book Book @relation(fields: [bookId], references: [id])
+  book Book @relation(fields: [bookId], references: [id], onDelete: Restrict)
 
   @@unique([bookId, pageNumber])
 }
